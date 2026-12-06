@@ -92,6 +92,8 @@ Both query methods accept `signal` and `timeoutMs`. The default request deadline
 
 `npm run build` builds the Node-API addon. `npm test` exercises decoding, full record assembly, real subprocess IPC and failure and disposal paths. CI builds and validates on Node 24 on Windows, macOS and Linux. `npm run smoke:native` checks the built addon; `npm run smoke:native -- C:/models/frame.cdb 2026 educational` additionally opens a real database and reads geometry and one solved result case.
 
+Set `SOFISTIK_TEST_CDB_DIR` to the directory containing the private `main-5.cdb` test model to enable the optional native record tests on Windows with the educational SOFiSTiK 2026 interface.
+
 ## Contributing
 
 Got ideas to make this package better, found a bug, or want to help add new features? Just drop your thoughts on GitHub. Any feedback is welcome!

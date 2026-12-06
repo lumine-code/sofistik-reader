@@ -4,8 +4,7 @@ const globals = require("globals");
 const prettier = require("eslint-config-prettier");
 
 module.exports = [
-  // `.dev` holds local probes against an installed SOFiSTiK, never shipped.
-  { ignores: [".dev/**", "build/**", "node_modules/**"] },
+  { ignores: [".*/**", "!.github/", "!.github/**", "build/**", "node_modules/**"] },
   js.configs.recommended,
   n.configs["flat/recommended-script"],
   {

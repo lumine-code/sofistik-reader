@@ -1,23 +1,7 @@
-const fs = require("node:fs");
-const path = require("node:path");
-const { CdbDatabase, resolveInterface } = require("../lib");
+const { CdbDatabase } = require("../lib");
 const { recordLayoutsFor } = require("../lib/record-layouts");
 const { CdbRecordReader } = require("../lib/record-reader");
-
-function installedFixture() {
-  const databasePath = path.resolve(__dirname, "../../graviss-sofistik/.dev/main-5.cdb");
-  if (process.platform !== "win32" || !fs.existsSync(databasePath)) {
-    pending("Requires the local main-5.cdb example and a Windows SOFiSTiK installation.");
-    return null;
-  }
-  const options = { version: "2026", edition: "educational" };
-  try {
-    return { databasePath, options, runtime: resolveInterface(options) };
-  } catch {
-    pending("Requires the educational SOFiSTiK 2026 CDB interface.");
-    return null;
-  }
-}
+const { installedFixture } = require("./support/native-test-fixture");
 
 describe("native member result records", () => {
   it("decodes real short stress and key-112 records while omitting incompatible hinge summaries", async () => {

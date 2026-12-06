@@ -1,22 +1,7 @@
-const fs = require("node:fs");
 const path = require("node:path");
-const { CdbDatabase, GROUP_FLAGS, resolveInterface } = require("../lib");
+const { CdbDatabase, GROUP_FLAGS } = require("../lib");
 const { loadNativeAddon } = require("../lib/native-addon");
-
-function installedFixture() {
-  const databasePath = path.resolve(__dirname, "../../graviss-sofistik/.dev/main-5.cdb");
-  if (process.platform !== "win32" || !fs.existsSync(databasePath)) {
-    pending("Requires the local main-5.cdb example and a Windows SOFiSTiK installation.");
-    return null;
-  }
-  const options = { version: "2026", edition: "educational" };
-  try {
-    return { databasePath, options, runtime: resolveInterface(options) };
-  } catch {
-    pending("Requires the educational SOFiSTiK 2026 CDB interface.");
-    return null;
-  }
-}
+const { installedFixture } = require("./support/native-test-fixture");
 
 describe("native group key enumeration", () => {
   it("continues past the global zero key to load-case group states", async () => {
