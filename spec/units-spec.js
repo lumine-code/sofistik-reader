@@ -1,6 +1,14 @@
 const { fieldFactor, isKnownUnit, siFactor, storedUnit } = require("../lib");
 
 describe("units", () => {
+  it("keeps material Poisson ratios dimensionless with the 2027 scalar quantity", () => {
+    expect(storedUnit(1299)).toBe("-");
+    for (const name of ["mue", "mue90"]) {
+      expect(fieldFactor({ fields: [{ name, unit: 1299 }] }, name)).toBe(1);
+      expect(fieldFactor({ fields: [{ name }] }, name)).toBe(1);
+    }
+  });
+
   it("uses storage units rather than display defaults for long distances and crack widths", () => {
     // DATEN's implicit-unit table has distinct CDBASE and Default columns:
     // code1000 stores metres but prints kilometres;1026 stores metres but

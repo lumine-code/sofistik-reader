@@ -1,9 +1,22 @@
-const { CdbDatabase } = require("../lib");
+const { CdbDatabase, fieldFactor } = require("../lib");
 const { recordLayoutsFor } = require("../lib/record-layouts");
 const { CdbRecordReader } = require("../lib/record-reader");
 const { installedFixture } = require("./support/native-test-fixture");
 
 describe("native member result records", () => {
+  it("reads dimensionless Poisson ratios from the selected release's material records", async () => {
+    const fixture = installedFixture();
+    if (!fixture) return;
+    const database = new CdbDatabase(fixture.databasePath, fixture.options);
+    try {
+      const { steel } = await database.read("material", 1);
+      expect(steel.columns.mue[0] * fieldFactor(steel, "mue")).toBeCloseTo(0.3, 6);
+      expect(fieldFactor(steel, "mue90")).toBe(1);
+    } finally {
+      await database.dispose();
+    }
+  });
+
   it("decodes real short stress and key-112 records while omitting incompatible hinge summaries", async () => {
     const fixture = installedFixture();
     if (!fixture) return;
@@ -67,7 +80,11 @@ describe("native member result records", () => {
           .createSpy("read")
           .and.returnValue({ data, lengths: Int32Array.of(layout.size) }),
       };
-      const reader = new CdbRecordReader(native, { layouts, siblings: [], version: "2026" });
+      const reader = new CdbRecordReader(native, {
+        layouts,
+        siblings: [],
+        version: fixture.runtime.version,
+      });
       const read = reader.read({ name: sample.name, secondary: 1 });
       expect(native.read).toHaveBeenCalledWith(sample.primary, 1, layout.size);
       expect(read.count).toBe(1);

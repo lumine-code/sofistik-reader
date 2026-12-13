@@ -10,11 +10,13 @@ function installedFixture() {
     return null;
   }
 
-  const options = { version: "2026", edition: "educational" };
+  const version = process.env.SOFISTIK_TEST_VERSION || "2026";
+  const options = { version, edition: "educational" };
   try {
     return { databasePath, options, runtime: resolveInterface(options) };
-  } catch {
-    pending("Requires the educational SOFiSTiK 2026 CDB interface.");
+  } catch (error) {
+    if (process.env.SOFISTIK_TEST_VERSION) throw error;
+    pending(`Requires the educational SOFiSTiK ${version} CDB interface.`);
     return null;
   }
 }
