@@ -39,7 +39,7 @@
     "smoke:native": "node scripts/smoke-native.js"
   },
   "dependencies": {
-    "@lumine-code/sofistik-context": "github:lumine-code/sofistik-context#daf6e2b0d7f2689333dc879dfe65c48cec6ad72f",
+    "@lumine-code/sofistik-context": "github:lumine-code/sofistik-context#e184d21d6f632d10181b977320b8ad8ed47a18a8",
     "node-addon-api": "^8.9.2",
     "node-gyp-build": "^4.8.4"
   },
