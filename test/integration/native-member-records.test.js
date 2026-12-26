@@ -1,53 +1,56 @@
-const { CdbDatabase, fieldFactor } = require("../lib");
-const { recordLayoutsFor } = require("../lib/record-layouts");
-const { CdbRecordReader } = require("../lib/record-reader");
-const { installedFixture } = require("./support/native-test-fixture");
+const { describe, it, mock } = require("node:test");
+const assert = require("node:assert/strict");
+const { CdbDatabase, fieldFactor } = require("../../lib");
+const { recordLayoutsFor } = require("../../lib/record-layouts");
+const { CdbRecordReader } = require("../../lib/record-reader");
+const { installedFixture } = require("../support/native-test-fixture");
 
 describe("native member result records", () => {
-  it("reads dimensionless Poisson ratios from the selected release's material records", async () => {
-    const fixture = installedFixture();
+  it("reads dimensionless Poisson ratios from the selected release's material records", async (t) => {
+    const fixture = installedFixture(t);
     if (!fixture) return;
     const database = new CdbDatabase(fixture.databasePath, fixture.options);
     try {
       const { steel } = await database.read("material", 1);
-      expect(steel.columns.mue[0] * fieldFactor(steel, "mue")).toBeCloseTo(0.3, 6);
-      expect(fieldFactor(steel, "mue90")).toBe(1);
+      assert.ok(Math.abs(steel.columns.mue[0] * fieldFactor(steel, "mue") - 0.3) < 0.5 * 10 ** -6);
+      assert.equal(fieldFactor(steel, "mue90"), 1);
     } finally {
       await database.dispose();
     }
   });
 
-  it("decodes real short stress and key-112 records while omitting incompatible hinge summaries", async () => {
-    const fixture = installedFixture();
+  it("decodes real short stress and key-112 records while omitting incompatible hinge summaries", async (t) => {
+    const fixture = installedFixture(t);
     if (!fixture) return;
     const database = new CdbDatabase(fixture.databasePath, fixture.options);
     try {
       const stress = await database.read("beamStresses", 151, { includeEnvelope: false });
-      expect(stress.count).toBeGreaterThan(1000);
-      expect(stress.omittedEnvelope.count).toBeGreaterThan(2);
-      expect(stress.columns.element[0]).toBeGreaterThan(0);
-      expect(
+      assert.ok(stress.count > 1000);
+      assert.ok(stress.omittedEnvelope.count > 2);
+      assert.ok(stress.columns.element[0] > 0);
+      assert.equal(
         stress.provenance.some(({ length, mode }) => length === 36 && mode === "variable-tail"),
-      ).toBe(true);
+        true,
+      );
       const forces = await database.read("beamForcesWithoutPlate", 99882, {
         includeEnvelope: false,
       });
-      expect(forces.count).toBe(2);
-      expect(Array.from(forces.columns.element)).toEqual([720092, 720092]);
+      assert.equal(forces.count, 2);
+      assert.deepEqual(Array.from(forces.columns.element), [720092, 720092]);
       const short = forces.provenance.find(({ length }) => length === 64);
-      expect(short.mode).toBe("documented-prefix");
-      expect(short.partial.dropped).toContain("ux");
-      expect(short.partial.omittedBytes).toBe(24);
+      assert.equal(short.mode, "documented-prefix");
+      assert.ok(short.partial.dropped.includes("ux"));
+      assert.equal(short.partial.omittedBytes, 24);
       const hinges = await database.read("beamHingeReactions", 151, { includeEnvelope: false });
-      expect(hinges.count).toBe(0);
-      expect(hinges.omittedEnvelope).toEqual({ count: 2, lengths: [92, 92] });
+      assert.equal(hinges.count, 0);
+      assert.deepEqual(hinges.omittedEnvelope, { count: 2, lengths: [92, 92] });
     } finally {
       await database.dispose();
     }
   });
 
-  it("reads stiffness and hinge fields at the installed official header offsets", () => {
-    const fixture = installedFixture();
+  it("reads stiffness and hinge fields at the installed official header offsets", (t) => {
+    const fixture = installedFixture(t);
     if (!fixture) return;
     const layouts = recordLayoutsFor(fixture.runtime.installRoot);
     for (const sample of [
@@ -76,9 +79,7 @@ describe("native member result records", () => {
         });
       }
       const native = {
-        read: jasmine
-          .createSpy("read")
-          .and.returnValue({ data, lengths: Int32Array.of(layout.size) }),
+        read: mock.fn(() => ({ data, lengths: Int32Array.of(layout.size) })),
       };
       const reader = new CdbRecordReader(native, {
         layouts,
@@ -86,11 +87,14 @@ describe("native member result records", () => {
         version: fixture.runtime.version,
       });
       const read = reader.read({ name: sample.name, secondary: 1 });
-      expect(native.read).toHaveBeenCalledWith(sample.primary, 1, layout.size);
-      expect(read.count).toBe(1);
+      assert.deepEqual(
+        native.read.mock.calls.map((call) => call.arguments),
+        [[sample.primary, 1, layout.size]],
+      );
+      assert.equal(read.count, 1);
       for (const [name, value] of Object.entries(sample.values)) {
         const expected = Array.isArray(value) ? value : [value];
-        expect(Array.from(read.columns[name]).slice(0, expected.length)).toEqual(expected);
+        assert.deepEqual(Array.from(read.columns[name]).slice(0, expected.length), expected);
       }
     }
   });

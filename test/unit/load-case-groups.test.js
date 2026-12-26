@@ -1,5 +1,7 @@
-const { CdbRecordReader } = require("../lib/record-reader");
-const { GROUP_FLAGS } = require("../lib");
+const { describe, it, mock } = require("node:test");
+const assert = require("node:assert/strict");
+const { CdbRecordReader } = require("../../lib/record-reader");
+const { GROUP_FLAGS } = require("../../lib");
 
 function groupFixtures(rows) {
   const integerNames = ["ng", "typ", "num", "min", "max", "mnr", "mbw", "inf"];
@@ -55,10 +57,10 @@ function groupFixtures(rows) {
     key: (name) => ({ name, primary: 11, secondary: null, variants: [form.name] }),
   };
   const native = {
-    read: jasmine.createSpy("read").and.returnValue({
+    read: mock.fn(() => ({
       data,
       lengths: Int32Array.from(lengths),
-    }),
+    })),
   };
   return {
     reader: new CdbRecordReader(native, { layouts, siblings: [], version: "2026" }),
@@ -75,37 +77,41 @@ describe("load-case specific groups", () => {
       { ng: 51, typ: 200, inf: 10237953 },
     ]);
     const read = reader.read({ name: "loadCaseGroups", secondary: 4011 });
-    expect(native.read).toHaveBeenCalledWith(11, 4011, 156);
-    expect(read.count).toBe(4);
-    expect(Array.from(read.recordLengths)).toEqual([156, 32, 156, 32]);
-    expect(Array.from(read.columns.ng)).toEqual([11, 11, 51, 51]);
-    expect(Array.from(read.columns.typ)).toEqual([0, 100, 0, 200]);
-    expect(Array.from(read.columns.inf)).toEqual([11271, 11271, 10237953, 10237953]);
-    expect(Array.from(read.columns.inf, (info) => (info & GROUP_FLAGS.active) !== 0)).toEqual([
-      true,
-      true,
-      false,
-      false,
-    ]);
+    assert.deepEqual(
+      native.read.mock.calls.map((call) => call.arguments),
+      [[11, 4011, 156]],
+    );
+    assert.equal(read.count, 4);
+    assert.deepEqual(Array.from(read.recordLengths), [156, 32, 156, 32]);
+    assert.deepEqual(Array.from(read.columns.ng), [11, 11, 51, 51]);
+    assert.deepEqual(Array.from(read.columns.typ), [0, 100, 0, 200]);
+    assert.deepEqual(Array.from(read.columns.inf), [11271, 11271, 10237953, 10237953]);
+    assert.deepEqual(
+      Array.from(read.columns.inf, (info) => (info & GROUP_FLAGS.active) !== 0),
+      [true, true, false, false],
+    );
     // The excluded group still has FAKS=1; stiffness is not an activation flag.
-    expect(Array.from(read.columns.faks)).toEqual([1, 0, 1, 0]);
-    expect(read.skipped).toEqual([]);
-    expect(read.provenance.map(({ length, count, mode }) => ({ length, count, mode }))).toEqual([
-      { length: 156, count: 2, mode: "exact" },
-      { length: 32, count: 2, mode: "variable-tail" },
-    ]);
+    assert.deepEqual(Array.from(read.columns.faks), [1, 0, 1, 0]);
+    assert.deepEqual(read.skipped, []);
+    assert.deepEqual(
+      read.provenance.map(({ length, count, mode }) => ({ length, count, mode })),
+      [
+        { length: 156, count: 2, mode: "exact" },
+        { length: 32, count: 2, mode: "variable-tail" },
+      ],
+    );
   });
 
   it("reports missing case-specific group information as an empty read", () => {
     const { reader } = groupFixtures([]);
     const read = reader.read({ name: "loadCaseGroups", secondary: 302 });
-    expect(read.count).toBe(0);
-    expect(read.columns.ng.length).toBe(0);
+    assert.equal(read.count, 0);
+    assert.equal(read.columns.ng.length, 0);
   });
 
   it("requires a load-case number rather than falling back to global group data", () => {
     const { reader, native } = groupFixtures([]);
-    expect(() => reader.read({ name: "loadCaseGroups" })).toThrowError(/loadCase number/);
-    expect(native.read).not.toHaveBeenCalled();
+    assert.throws(() => reader.read({ name: "loadCaseGroups" }), /loadCase number/);
+    assert.equal(native.read.mock.callCount(), 0);
   });
 });

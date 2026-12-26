@@ -1,3 +1,5 @@
+const { describe, it } = require("node:test");
+const assert = require("node:assert/strict");
 const {
   conditionsOf,
   holds,
@@ -5,8 +7,8 @@ const {
   narrow,
   selectionsFor,
   wordsNeeded,
-} = require("../lib/record-selection");
-const { RECORDS, recordKindsOf } = require("../lib/records");
+} = require("../../lib/record-selection");
+const { RECORDS, recordKindsOf } = require("../../lib/records");
 
 // A read as the native reader hands it over: the length CDB reported for each
 // record, and every record's bytes end to end.
@@ -30,23 +32,24 @@ function selected(mask) {
 describe("conditionsOf", () => {
   it("takes one condition or several, and nothing at all", () => {
     const one = { field: 0, min: 1, max: 1 };
-    expect(conditionsOf(one)).toEqual([one]);
-    expect(conditionsOf([one, { field: 1, min: 2000, max: 2999 }]).length).toBe(2);
-    expect(conditionsOf(null)).toEqual([]);
-    expect(conditionsOf(undefined)).toEqual([]);
+    assert.deepEqual(conditionsOf(one), [one]);
+    assert.equal(conditionsOf([one, { field: 1, min: 2000, max: 2999 }]).length, 2);
+    assert.deepEqual(conditionsOf(null), []);
+    assert.deepEqual(conditionsOf(undefined), []);
   });
 
   it("reads only as many leading ints as the conditions reach for", () => {
-    expect(wordsNeeded([{ field: 0, min: 1 }])).toBe(1);
-    expect(
+    assert.equal(wordsNeeded([{ field: 0, min: 1 }]), 1);
+    assert.equal(
       wordsNeeded([
         { field: 0, min: 1 },
         { field: 1, max: 9 },
       ]),
-    ).toBe(2);
+      2,
+    );
     // A condition with no field named is about the first int.
-    expect(wordsNeeded([{ min: 1 }])).toBe(1);
-    expect(wordsNeeded([])).toBe(0);
+    assert.equal(wordsNeeded([{ min: 1 }]), 1);
+    assert.equal(wordsNeeded([]), 0);
   });
 });
 
@@ -56,18 +59,18 @@ describe("holds", () => {
       { field: 0, min: 1, max: 1 },
       { field: 1, min: 2000, max: 2999 },
     ];
-    expect(holds(steel, [1, 2002])).toBe(true);
+    assert.equal(holds(steel, [1, 2002]), true);
     // The right id and the wrong band: a concrete material, which is exactly
     // what one condition on the id alone would have let through.
-    expect(holds(steel, [1, 1000])).toBe(false);
+    assert.equal(holds(steel, [1, 1000]), false);
     // The right band under another id: an explicit creep curve is 90, not 1.
-    expect(holds(steel, [90, 2002])).toBe(false);
+    assert.equal(holds(steel, [90, 2002]), false);
   });
 
   it("treats a missing bound as no bound at all", () => {
-    expect(holds([{ field: 1, max: -1 }], [0, -7])).toBe(true);
-    expect(holds([{ field: 1, min: 100000 }], [0, 100001])).toBe(true);
-    expect(holds([{ field: 1, min: 100000 }], [0, 99999])).toBe(false);
+    assert.equal(holds([{ field: 1, max: -1 }], [0, -7]), true);
+    assert.equal(holds([{ field: 1, min: 100000 }], [0, 100001]), true);
+    assert.equal(holds([{ field: 1, min: 100000 }], [0, 99999]), false);
   });
 });
 
@@ -75,7 +78,7 @@ describe("leadingWords", () => {
   it("reads an int a record is too short to hold as zero", () => {
     // Which is what CDB means by not storing it: a truncated record simply ends.
     const read = readOf([{ length: 4, ints: [7] }]);
-    expect(leadingWords(read, 0, 4, 3)).toEqual([7, 0, 0]);
+    assert.deepEqual(leadingWords(read, 0, 4, 3), [7, 0, 0]);
   });
 });
 
@@ -86,15 +89,16 @@ describe("narrow", () => {
       { length: 140, ints: [1, 2002] },
       { length: 140, ints: [1, 1000] },
     ]);
-    expect(selected(narrow(null, read, { field: 0, min: 0, max: 0 }))).toEqual([0]);
-    expect(
+    assert.deepEqual(selected(narrow(null, read, { field: 0, min: 0, max: 0 })), [0]);
+    assert.deepEqual(
       selected(
         narrow(null, read, [
           { field: 0, min: 1, max: 1 },
           { field: 1, min: 2000, max: 2999 },
         ]),
       ),
-    ).toEqual([1]);
+      [1],
+    );
   });
 
   it("narrows a mask rather than replacing it, and leaves it alone with no condition", () => {
@@ -103,10 +107,10 @@ describe("narrow", () => {
       { length: 140, ints: [1, 2000] },
     ]);
     const mask = Uint8Array.from([0, 1]);
-    expect(selected(narrow(mask, read, { field: 0, min: 1, max: 1 }))).toEqual([1]);
+    assert.deepEqual(selected(narrow(mask, read, { field: 0, min: 1, max: 1 })), [1]);
     // And the mask it was handed is not written through.
-    expect([...mask]).toEqual([0, 1]);
-    expect(narrow(mask, read, null)).toBe(mask);
+    assert.deepEqual([...mask], [0, 1]);
+    assert.equal(narrow(mask, read, null), mask);
   });
 });
 
@@ -133,10 +137,10 @@ describe("selectionsFor", () => {
       { length: 140, ints: [1, 0] },
     ]);
     const { masks, items } = selectionsFor(read, variants);
-    expect(selected(masks[0])).toEqual([0]);
-    expect(selected(masks[1])).toEqual([1]);
+    assert.deepEqual(selected(masks[0]), [0]);
+    assert.deepEqual(selected(masks[1]), [1]);
     // Nothing is left over for the items record.
-    expect(selected(items)).toEqual([]);
+    assert.deepEqual(selected(items), []);
   });
 
   it("leaves the records no kind claimed to the items record", () => {
@@ -146,12 +150,12 @@ describe("selectionsFor", () => {
       { length: 140, ints: [1, 2002] },
     ]);
     const { masks, items } = selectionsFor(read, variants);
-    expect(selected(masks[0])).toEqual([1]);
-    expect(selected(items)).toEqual([0]);
+    assert.deepEqual(selected(masks[0]), [1]);
+    assert.deepEqual(selected(items), [0]);
   });
 
   it("has nothing to select when a key holds one kind", () => {
-    expect(selectionsFor(readOf([{ length: 28 }]), [])).toBe(null);
+    assert.equal(selectionsFor(readOf([{ length: 28 }]), []), null);
   });
 });
 
@@ -163,9 +167,9 @@ describe("the material catalog", () => {
     // Neither alone would do it: the five properties records share the id 1,
     // and an explicit creep curve shares a type band with the constants.
     for (const [, { when }] of parts) {
-      expect(when.length).toBe(2);
-      expect(when[0]).toEqual({ field: 0, min: 1, max: 1 });
-      expect(bandOf(when)).toBeDefined();
+      assert.equal(when.length, 2);
+      assert.deepEqual(when[0], { field: 0, min: 1, max: 1 });
+      assert.notEqual(bandOf(when), undefined);
     }
   });
 
@@ -178,40 +182,43 @@ describe("the material catalog", () => {
       for (const [otherName, other] of later) {
         const otherBand = bandOf(other.when);
         const contains = otherBand.min >= band.min && otherBand.max <= band.max;
-        expect(contains)
-          .withContext(`${name} contains ${otherName}, so ${otherName} can never be read`)
-          .toBe(false);
+        assert.equal(
+          contains,
+          false,
+          `${name} contains ${otherName}, so ${otherName} can never be read`,
+        );
       }
     });
   });
 
   it("reads the title record itself, and only it, as the material", () => {
-    expect(RECORDS.material.items).toBe("CDB_MAT");
-    expect(RECORDS.material.itemsWhen).toEqual({ field: 0, min: 0, max: 0 });
-    expect(RECORDS.material.secondary).toBe("material");
+    assert.equal(RECORDS.material.items, "CDB_MAT");
+    assert.deepEqual(RECORDS.material.itemsWhen, { field: 0, min: 0, max: 0 });
+    assert.equal(RECORDS.material.secondary, "material");
   });
 
   it("names a band for each kind the help documents", () => {
     // 001/NR:1:0???, :08??, :1???, :2???, :3??? and :1????? - the bands
     // SOFiSTiK states beside the key, unchanged since 2018.
-    expect(
+    assert.deepEqual(
       Object.fromEntries(
         parts.map(([name, { when }]) => [name, [bandOf(when).min, bandOf(when).max]]),
       ),
-    ).toEqual({
-      fluid: [800, 899],
-      constants: [0, 999],
-      concrete: [1000, 1999],
-      steel: [2000, 2999],
-      timber: [3000, 3999],
-      brickwork: [100000, 199999],
-    });
+      {
+        fluid: [800, 899],
+        constants: [0, 999],
+        concrete: [1000, 1999],
+        steel: [2000, 2999],
+        timber: [3000, 3999],
+        brickwork: [100000, 199999],
+      },
+    );
   });
 
   it("names every record kind it reads, and names them", () => {
     // A part written with a condition is a descriptor, and what an entry names
     // is the record inside it rather than the descriptor around it.
-    expect(recordKindsOf(RECORDS.material)).toEqual([
+    assert.deepEqual(recordKindsOf(RECORDS.material), [
       "CDB_MAT",
       "CDB_MAT_FLUI",
       "CDB_MAT_CONS",
@@ -222,15 +229,18 @@ describe("the material catalog", () => {
     ]);
     // The same for every entry, whichever form its parts take.
     for (const definition of Object.values(RECORDS)) {
-      expect(recordKindsOf(definition).every((kind) => typeof kind === "string")).toBe(true);
+      assert.equal(
+        recordKindsOf(definition).every((kind) => typeof kind === "string"),
+        true,
+      );
     }
-    expect(recordKindsOf(RECORDS.beamStresses)).toContain("CDB_BEAM_TST");
-    expect(recordKindsOf(RECORDS.nodes)).toEqual(["CDB_NODE"]);
+    assert.ok(recordKindsOf(RECORDS.beamStresses).includes("CDB_BEAM_TST"));
+    assert.deepEqual(recordKindsOf(RECORDS.nodes), ["CDB_NODE"]);
   });
 
   it("no longer offers a kind a caller has to choose blind", () => {
-    expect(RECORDS.materialConcrete).toBeUndefined();
-    expect(RECORDS.materialSteel).toBeUndefined();
+    assert.equal(RECORDS.materialConcrete, undefined);
+    assert.equal(RECORDS.materialSteel, undefined);
   });
 });
 
@@ -241,10 +251,10 @@ describe("the load case catalog", () => {
     // the plain load case's layout and its envelope kind would come back as a
     // theory of second order.
     const parts = RECORDS.loadCase.parts;
-    expect(parts.superposition.when).toEqual({ field: 0, min: 2, max: 2 });
-    expect(parts.eigenmode.when).toEqual({ field: 0, min: 4, max: 4 });
-    expect(parts.superposition.record).toBe("CDB_LC_SUPE");
-    expect(parts.eigenmode.record).toBe("CDB_LC_EIGE");
+    assert.deepEqual(parts.superposition.when, { field: 0, min: 2, max: 2 });
+    assert.deepEqual(parts.eigenmode.when, { field: 0, min: 4, max: 4 });
+    assert.equal(parts.superposition.record, "CDB_LC_SUPE");
+    assert.equal(parts.eigenmode.record, "CDB_LC_EIGE");
 
     const variants = Object.values(parts).map(({ when }) => ({ when }));
     const read = readOf([
@@ -253,10 +263,10 @@ describe("the load case catalog", () => {
       { length: 188, ints: [4] }, // an eigenmode
     ]);
     const { masks, items } = selectionsFor(read, variants);
-    expect(selected(masks[0])).toEqual([1]);
-    expect(selected(masks[1])).toEqual([2]);
+    assert.deepEqual(selected(masks[0]), [1]);
+    assert.deepEqual(selected(masks[1]), [2]);
     // The load case itself is what neither of them claimed.
-    expect(selected(items)).toEqual([0]);
+    assert.deepEqual(selected(items), [0]);
   });
 });
 
@@ -265,14 +275,14 @@ describe("the group and control catalog", () => {
     // The help: "for each group and each element type will exist a record".
     // That short form is the same kind cut off, not a kind of its own, so
     // merging is what keeps it from being dropped as an unrecognised length.
-    expect(RECORDS.groups.merge).toBe(true);
-    expect(RECORDS.groups.parts).toBeUndefined();
+    assert.equal(RECORDS.groups.merge, true);
+    assert.equal(RECORDS.groups.parts, undefined);
   });
 
   it("reads the control record the unit set is stored in", () => {
     // Field codes name what a column holds; the set names what it is held in.
     // Neither answers on its own, so the record that carries the set is read.
-    expect(RECORDS.control).toEqual({ key: "CTRL", items: "CDB_CTRL" });
-    expect(RECORDS.control.secondary).toBeUndefined();
+    assert.deepEqual(RECORDS.control, { key: "CTRL", items: "CDB_CTRL" });
+    assert.equal(RECORDS.control.secondary, undefined);
   });
 });

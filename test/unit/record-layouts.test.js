@@ -1,8 +1,10 @@
+const { describe, it } = require("node:test");
+const assert = require("node:assert/strict");
 const {
   RecordLayouts,
   clearRecordLayoutCache,
   recordLayoutsFor,
-} = require("../lib/record-layouts");
+} = require("../../lib/record-layouts");
 
 // A stand-in for one installation's headers, in the exact shape SOFiSTiK
 // generates: a tagged struct per record, a union naming the record kinds that
@@ -68,7 +70,7 @@ function layouts() {
 describe("recordLayoutsFor", () => {
   it("computes field offsets with the alignment the compiler used", () => {
     const sample = layouts().layout("CDB_SAMPLE");
-    expect(sample.fields).toEqual([
+    assert.deepEqual(sample.fields, [
       { name: "nr", kind: "i32", offset: 0, size: 4, count: 1, dimensions: [] },
       // The quantity a field holds is stated in its comment, and a field that
       // states one keeps it: a caller converting a database out of its own unit
@@ -80,27 +82,24 @@ describe("recordLayoutsFor", () => {
       { name: "time", kind: "f64", offset: 16, size: 8, count: 1, dimensions: [] },
       { name: "flags", kind: "i32", offset: 24, size: 4, count: 4, dimensions: [2, 2] },
     ]);
-    expect(sample.size).toBe(40);
-    expect(sample.alignment).toBe(8);
+    assert.equal(sample.size, 40);
+    assert.equal(sample.alignment, 8);
     // A field whose comment names no quantity says nothing rather than zero.
-    expect("unit" in sample.fields[0]).toBe(false);
+    assert.equal("unit" in sample.fields[0], false);
   });
 
   it("flattens a nested record into the record that contains it", () => {
     const outer = layouts().layout("CDB_OUTER");
-    expect(outer.fields.map(({ name, offset }) => `${name}@${offset}`)).toEqual([
-      "head@0",
-      "parts0_a@4",
-      "parts0_b@8",
-      "parts1_a@16",
-      "parts1_b@20",
-    ]);
-    expect(outer.size).toBe(28);
+    assert.deepEqual(
+      outer.fields.map(({ name, offset }) => `${name}@${offset}`),
+      ["head@0", "parts0_a@4", "parts0_b@8", "parts1_a@16", "parts1_b@20"],
+    );
+    assert.equal(outer.size, 28);
   });
 
   it("reads the key and its record kinds from the union that shares them", () => {
     const table = layouts();
-    expect(table.key("SAMPLE")).toEqual({
+    assert.deepEqual(table.key("SAMPLE"), {
       name: "SAMPLE",
       primary: 42,
       secondary: 0,
@@ -108,7 +107,7 @@ describe("recordLayoutsFor", () => {
       variants: ["CDB_SAMPLE_MAX", "CDB_SAMPLE"],
     });
     // A results key has no fixed secondary: it is the load case.
-    expect(table.key("RESULT").secondary).toBeNull();
+    assert.equal(table.key("RESULT").secondary, null);
   });
 
   it("takes a stated key for a record SOFiSTiK groups under no union", () => {
@@ -116,22 +115,22 @@ describe("recordLayoutsFor", () => {
     // the interface groups, so a record with no union has no key to look up and
     // states one instead. Its own kind is then the only one stored under it.
     const table = layouts();
-    expect(table.key({ primary: 21, secondary: 0, variants: ["CDB_SAMPLE"] })).toEqual({
+    assert.deepEqual(table.key({ primary: 21, secondary: 0, variants: ["CDB_SAMPLE"] }), {
       name: "CDB_SAMPLE",
       primary: 21,
       secondary: 0,
       variants: ["CDB_SAMPLE"],
     });
     // No secondary stated is a key that carries one, the way a load case does.
-    expect(table.key({ primary: 21, variants: ["CDB_SAMPLE"] }).secondary).toBeNull();
+    assert.equal(table.key({ primary: 21, variants: ["CDB_SAMPLE"] }).secondary, null);
     // A key that states nothing to find is not a key.
-    expect(() => table.key({ variants: ["CDB_SAMPLE"] })).toThrowError(/primary number/);
-    expect(() => table.key({ primary: 21, variants: [] })).toThrowError(/primary number/);
+    assert.throws(() => table.key({ variants: ["CDB_SAMPLE"] }), /primary number/);
+    assert.throws(() => table.key({ primary: 21, variants: [] }), /primary number/);
   });
 
   it("keeps packed text as codes, since only the interface can unpack them", () => {
     const label = layouts().layout("CDB_LABEL");
-    expect(label.fields[1]).toEqual({
+    assert.deepEqual(label.fields[1], {
       name: "text",
       kind: "text",
       offset: 4,
@@ -154,19 +153,25 @@ describe("recordLayoutsFor", () => {
     clearRecordLayoutCache();
     const first = recordLayoutsFor("C:/installed", options);
     const second = recordLayoutsFor("C:/installed", options);
-    expect(second).toBe(first);
-    expect(reads).toBe(1);
+    assert.equal(second, first);
+    assert.equal(reads, 1);
 
-    expect(() => first.layout("CDB_ABSENT")).toThrowError(/CDB_ABSENT is not defined/);
-    expect(() => first.key("ABSENT")).toThrowError(/ABSENT is not defined/);
-    expect(first.has("CDB_SAMPLE")).toBe(true);
-    expect(
+    assert.throws(() => first.layout("CDB_ABSENT"), /CDB_ABSENT is not defined/);
+    assert.throws(() => first.key("ABSENT"), /ABSENT is not defined/);
+    assert.equal(first.has("CDB_SAMPLE"), true);
+    assert.doesNotThrow(
       () =>
         new RecordLayouts("empty", { structures: new Map(), unions: new Map(), macros: new Map() }),
-    ).not.toThrow();
+    );
     clearRecordLayoutCache();
-    expect(() =>
-      recordLayoutsFor("C:/installed", { ...options, headerDirectory: "bare", readdir: () => [] }),
-    ).toThrowError(/No SOFiSTiK CDB record headers/);
+    assert.throws(
+      () =>
+        recordLayoutsFor("C:/installed", {
+          ...options,
+          headerDirectory: "bare",
+          readdir: () => [],
+        }),
+      /No SOFiSTiK CDB record headers/,
+    );
   });
 });

@@ -1,4 +1,6 @@
-const { CdbRecordReader } = require("../lib/record-reader");
+const { describe, it } = require("node:test");
+const assert = require("node:assert/strict");
+const { CdbRecordReader } = require("../../lib/record-reader");
 
 // The installed 2026 layout shares its final stress-location fields with SPT,
 // but AQUA stores polygon geometry only through RT2 (76 bytes).
@@ -92,27 +94,28 @@ function polygonFixtures(lengths = [76, 108, 76], version = "2026") {
 describe("section polygon geometry records", () => {
   it("keeps short vertices and generated holes alongside full stress records", () => {
     const read = polygonFixtures().read({ name: "section", secondary: 11 });
-    expect(read.polygon.count).toBe(3);
-    expect(Array.from(read.polygon.recordLengths)).toEqual([76, 108, 76]);
-    expect(Array.from(read.polygon.columns.idp)).toEqual([512, 512, 25665]);
-    expect(Array.from(read.polygon.columns.rt2)).toEqual([-99999, -99999, -99999]);
-    expect(Array.from(read.polygon.columns.fix)).toEqual([0, Math.fround(0.02), 0]);
-    expect(read.polygon.columns.y[2]).toBeCloseTo(0.2, 6);
-    expect(read.polygon.columns.z[2]).toBeCloseTo(0.3, 6);
-    expect(read.polygon.columns.rt[2]).toBeCloseTo(-0.008, 6);
-    expect(read.polygon.skipped).toEqual([]);
-    expect(
+    assert.equal(read.polygon.count, 3);
+    assert.deepEqual(Array.from(read.polygon.recordLengths), [76, 108, 76]);
+    assert.deepEqual(Array.from(read.polygon.columns.idp), [512, 512, 25665]);
+    assert.deepEqual(Array.from(read.polygon.columns.rt2), [-99999, -99999, -99999]);
+    assert.deepEqual(Array.from(read.polygon.columns.fix), [0, Math.fround(0.02), 0]);
+    assert.ok(Math.abs(read.polygon.columns.y[2] - 0.2) < 0.5 * 10 ** -6);
+    assert.ok(Math.abs(read.polygon.columns.z[2] - 0.3) < 0.5 * 10 ** -6);
+    assert.ok(Math.abs(read.polygon.columns.rt[2] - -0.008) < 0.5 * 10 ** -6);
+    assert.deepEqual(read.polygon.skipped, []);
+    assert.deepEqual(
       read.polygon.provenance.map(({ length, count, mode }) => ({ length, count, mode })),
-    ).toEqual([
-      { length: 76, count: 2, mode: "variable-tail" },
-      { length: 108, count: 1, mode: "exact" },
-    ]);
+      [
+        { length: 76, count: 2, mode: "variable-tail" },
+        { length: 108, count: 1, mode: "exact" },
+      ],
+    );
   });
 
   it("does not assume a polygon missing RT2 is the documented geometry form", () => {
     const read = polygonFixtures([72]).read({ name: "section", secondary: 11 });
-    expect(read.polygon.count).toBe(0);
-    expect(read.polygon.skipped).toEqual([{ length: 72, count: 1 }]);
+    assert.equal(read.polygon.count, 0);
+    assert.deepEqual(read.polygon.skipped, [{ length: 72, count: 1 }]);
   });
 
   it("uses the older geometry boundary when the selected layout has no RT2", () => {
@@ -120,34 +123,37 @@ describe("section polygon geometry records", () => {
       name: "section",
       secondary: 11,
     });
-    expect(read.polygon.count).toBe(3);
-    expect(Array.from(read.polygon.recordLengths)).toEqual([72, 104, 72]);
-    expect(Array.from(read.polygon.columns.idp)).toEqual([512, 512, 25665]);
-    expect(read.polygon.columns.rt2).toBeUndefined();
-    expect(Array.from(read.polygon.columns.fix)).toEqual([0, Math.fround(0.02), 0]);
-    expect(read.polygon.columns.rt[2]).toBeCloseTo(-0.008, 6);
-    expect(read.polygon.skipped).toEqual([]);
-    expect(
+    assert.equal(read.polygon.count, 3);
+    assert.deepEqual(Array.from(read.polygon.recordLengths), [72, 104, 72]);
+    assert.deepEqual(Array.from(read.polygon.columns.idp), [512, 512, 25665]);
+    assert.equal(read.polygon.columns.rt2, undefined);
+    assert.deepEqual(Array.from(read.polygon.columns.fix), [0, Math.fround(0.02), 0]);
+    assert.ok(Math.abs(read.polygon.columns.rt[2] - -0.008) < 0.5 * 10 ** -6);
+    assert.deepEqual(read.polygon.skipped, []);
+    assert.deepEqual(
       read.polygon.provenance.map(({ length, mode, version }) => ({ length, mode, version })),
-    ).toEqual([
-      { length: 72, mode: "variable-tail", version: "2018" },
-      { length: 104, mode: "exact", version: "2018" },
-    ]);
+      [
+        { length: 72, mode: "variable-tail", version: "2018" },
+        { length: 104, mode: "exact", version: "2018" },
+      ],
+    );
   });
 
   it("does not accept arbitrary partial stress-location tails", () => {
     const read = polygonFixtures([80]).read({ name: "section", secondary: 11 });
-    expect(read.polygon.count).toBe(0);
-    expect(read.polygon.skipped).toEqual([{ length: 80, count: 1 }]);
+    assert.equal(read.polygon.count, 0);
+    assert.deepEqual(read.polygon.skipped, [{ length: 80, count: 1 }]);
   });
 
   it("continues to require full described records under the exact policy", () => {
-    expect(() =>
-      polygonFixtures([76]).read({
-        name: "section",
-        secondary: 11,
-        decodePolicy: "exact",
-      }),
-    ).toThrowError(/CDB_SECT_PPT at 76 bytes/);
+    assert.throws(
+      () =>
+        polygonFixtures([76]).read({
+          name: "section",
+          secondary: 11,
+          decodePolicy: "exact",
+        }),
+      /CDB_SECT_PPT at 76 bytes/,
+    );
   });
 });

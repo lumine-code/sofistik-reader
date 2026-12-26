@@ -1,10 +1,12 @@
+const { describe, it, beforeEach } = require("node:test");
+const assert = require("node:assert/strict");
 const {
   layoutDescribing,
   placementOf,
   releaseDistance,
   siblingLayouts,
-} = require("../lib/release-layouts");
-const { clearRecordLayoutCache, recordLayoutsFor } = require("../lib/record-layouts");
+} = require("../../lib/release-layouts");
+const { clearRecordLayoutCache, recordLayoutsFor } = require("../../lib/record-layouts");
 const path = require("node:path");
 
 // Three releases of one record, in the shapes SOFiSTiK has actually shipped: a
@@ -61,28 +63,31 @@ beforeEach(() => clearRecordLayoutCache());
 describe("layoutDescribing", () => {
   it("uses this installation's own layout whenever it is the stored length", () => {
     const found = layoutDescribing(contextFor(2026, [2024]), "CDB_PLATE", 20);
-    expect(found.layout.size).toBe(20);
+    assert.equal(found.layout.size, 20);
     // Nothing was borrowed, so no release is named.
-    expect(found.version).toBe(null);
+    assert.equal(found.version, null);
   });
 
   it("borrows the layout of a release that describes the stored length", () => {
     // A 2026 installation reading a database an older release wrote. Without
     // this the 16-byte records match nothing and decode to nothing at all.
     const found = layoutDescribing(contextFor(2026, [2025, 2024, 2020, 2018]), "CDB_PLATE", 16);
-    expect(found.layout.size).toBe(16);
-    expect(found.layout.fields.map(({ name }) => name)).toEqual(["idp", "ya", "za", "thick"]);
-    expect(found.version).toBe("2024");
+    assert.equal(found.layout.size, 16);
+    assert.deepEqual(
+      found.layout.fields.map(({ name }) => name),
+      ["idp", "ya", "za", "thick"],
+    );
+    assert.equal(found.version, "2024");
     // The releases that describe those bytes exactly the same way.
-    expect(found.alsoDescribedBy).toEqual(["2020", "2018"]);
+    assert.deepEqual(found.alsoDescribedBy, ["2020", "2018"]);
   });
 
   it("reads a longer record than this release describes, from the release that does", () => {
     // The other direction: an older installation reading a newer database.
     const found = layoutDescribing(contextFor(2018, [2026, 2025, 2024]), "CDB_PLATE", 20);
-    expect(found.layout.size).toBe(20);
-    expect(found.layout.fields.map(({ name }) => name)).toContain("subid");
-    expect(found.version).toBe("2025");
+    assert.equal(found.layout.size, 20);
+    assert.ok(found.layout.fields.map(({ name }) => name).includes("subid"));
+    assert.equal(found.version, "2025");
   });
 
   it("prefers the release nearest the one being read through, older before newer", () => {
@@ -90,18 +95,18 @@ describe("layoutDescribing", () => {
     // and one older than the interface is the ordinary case.
     // 2020 and 2024 are both two years from 2022 and describe those 16 bytes the
     // same way; the older one is the likelier writer.
-    expect(layoutDescribing(contextFor(2022, [2024, 2020]), "CDB_PLATE", 16).version).toBe("2020");
-    expect(releaseDistance("2020", "2022")).toBeLessThan(releaseDistance("2024", "2022"));
-    expect(releaseDistance("2018", "2022")).toBeLessThan(releaseDistance("2026", "2022"));
-    expect(releaseDistance("2022", "2022")).toBe(0);
+    assert.equal(layoutDescribing(contextFor(2022, [2024, 2020]), "CDB_PLATE", 16).version, "2020");
+    assert.ok(releaseDistance("2020", "2022") < releaseDistance("2024", "2022"));
+    assert.ok(releaseDistance("2018", "2022") < releaseDistance("2026", "2022"));
+    assert.equal(releaseDistance("2022", "2022"), 0);
     // A version that is not a year sorts last rather than winning by accident.
-    expect(releaseDistance("beta", "2022")).toBe(Number.MAX_SAFE_INTEGER);
+    assert.equal(releaseDistance("beta", "2022"), Number.MAX_SAFE_INTEGER);
   });
 
   it("says nothing at all when no installed release describes the stored length", () => {
-    expect(layoutDescribing(contextFor(2026, [2024]), "CDB_PLATE", 44)).toEqual({ layout: null });
+    assert.deepEqual(layoutDescribing(contextFor(2026, [2024]), "CDB_PLATE", 44), { layout: null });
     // Nor does a release that does not have the record contribute one.
-    expect(layoutDescribing(contextFor(2026, []), "CDB_PLATE", 16)).toEqual({ layout: null });
+    assert.deepEqual(layoutDescribing(contextFor(2026, []), "CDB_PLATE", 16), { layout: null });
   });
 
   it("refuses when two releases lay the stored length out differently", () => {
@@ -121,17 +126,19 @@ describe("layoutDescribing", () => {
       }),
     });
     const found = layoutDescribing(context, "CDB_PLATE", 16);
-    expect(found.layout).toBe(null);
-    expect(found.ambiguous).toEqual([["2024"], ["2019"]]);
+    assert.equal(found.layout, null);
+    assert.deepEqual(found.ambiguous, [["2024"], ["2019"]]);
   });
 
   it("counts a rename as the same layout, because the bytes do not move", () => {
     // 2018 calls the last float `t` and 2024 calls it `thick`. Refusing over a
     // name would refuse a record every release decodes to the same numbers.
-    expect(placementOf(layoutsOf(2018).layout("CDB_PLATE"))).toBe(
+    assert.equal(
+      placementOf(layoutsOf(2018).layout("CDB_PLATE")),
       placementOf(layoutsOf(2024).layout("CDB_PLATE")),
     );
-    expect(placementOf(layoutsOf(2026).layout("CDB_PLATE"))).not.toBe(
+    assert.notEqual(
+      placementOf(layoutsOf(2026).layout("CDB_PLATE")),
       placementOf(layoutsOf(2018).layout("CDB_PLATE")),
     );
   });
@@ -156,11 +163,14 @@ describe("siblingLayouts", () => {
         readFile: (file) => RELEASES[2026][path.basename(file)],
       },
     );
-    expect(siblings.map(({ version }) => version)).toEqual(["2026", "2024"]);
-    expect(siblings[0].layouts.has("CDB_PLATE")).toBe(true);
+    assert.deepEqual(
+      siblings.map(({ version }) => version),
+      ["2026", "2024"],
+    );
+    assert.equal(siblings[0].layouts.has("CDB_PLATE"), true);
   });
 
   it("has no siblings to ask when it was told no environment", () => {
-    expect(siblingLayouts({ installRoot: path.resolve("installed", "2026") })).toEqual([]);
+    assert.deepEqual(siblingLayouts({ installRoot: path.resolve("installed", "2026") }), []);
   });
 });

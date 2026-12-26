@@ -1,5 +1,7 @@
-const { CdbRecordReader } = require("../lib/record-reader");
-const { serveWorker } = require("../lib/worker-runtime");
+const { describe, it, mock } = require("node:test");
+const assert = require("node:assert/strict");
+const { CdbRecordReader } = require("../../lib/record-reader");
+const { serveWorker } = require("../../lib/worker-runtime");
 const { EventEmitter } = require("node:events");
 
 const field = (name, offset, kind = "i32") => ({ name, offset, kind, size: 4, count: 1 });
@@ -18,11 +20,9 @@ function fixtures() {
   data.writeInt32LE(2, 20);
   data.writeInt32LE(22, 32);
   const native = {
-    read: jasmine
-      .createSpy("read")
-      .and.returnValue({ data, lengths: Int32Array.from([8, 12, 8, 12]) }),
-    keys: jasmine.createSpy("keys").and.returnValue(Int32Array.of(0)),
-    close: jasmine.createSpy("close"),
+    read: mock.fn(() => ({ data, lengths: Int32Array.from([8, 12, 8, 12]) })),
+    keys: mock.fn(() => Int32Array.of(0)),
+    close: mock.fn(),
   };
   const layouts = {
     layout(name) {
@@ -49,18 +49,24 @@ describe("CdbRecordReader", () => {
   it("selects parts and attaches owners through the full decoding pipeline", () => {
     const { reader, native } = fixtures();
     const read = reader.read({ name: "beams" });
-    expect(read.key).toBe("100/0");
-    expect(read.count).toBe(2);
-    expect(Array.from(read.sections.columns.nq)).toEqual([11, 22]);
-    expect(Array.from(read.sections.owners)).toEqual([1, 2]);
-    expect(read.sections.provenance[0].mode).toBe("exact");
-    expect(native.read).toHaveBeenCalledWith(100, 0, 12);
+    assert.equal(read.key, "100/0");
+    assert.equal(read.count, 2);
+    assert.deepEqual(Array.from(read.sections.columns.nq), [11, 22]);
+    assert.deepEqual(Array.from(read.sections.owners), [1, 2]);
+    assert.equal(read.sections.provenance[0].mode, "exact");
+    assert.deepEqual(
+      native.read.mock.calls.map((call) => call.arguments),
+      [[100, 0, 12]],
+    );
   });
   it("queries keys without decoding record data", () => {
     const { reader, native } = fixtures();
-    expect(Array.from(reader.keys("beams"))).toEqual([0]);
-    expect(native.read).not.toHaveBeenCalled();
-    expect(native.keys).toHaveBeenCalledWith(100);
+    assert.deepEqual(Array.from(reader.keys("beams")), [0]);
+    assert.equal(native.read.mock.callCount(), 0);
+    assert.deepEqual(
+      native.keys.mock.calls.map((call) => call.arguments),
+      [[100]],
+    );
   });
   it("distinguishes unavailable records from data corruption", () => {
     const { reader } = fixtures();
@@ -70,23 +76,23 @@ describe("CdbRecordReader", () => {
     } catch (error) {
       failure = error;
     }
-    expect(failure.code).toBe("ERR_CDB_RECORD_UNAVAILABLE");
+    assert.equal(failure.code, "ERR_CDB_RECORD_UNAVAILABLE");
   });
 });
 
 describe("worker native ownership", () => {
   it("closes every live reader once on disconnect and exit", () => {
     const channel = new EventEmitter();
-    channel.send = jasmine.createSpy("send");
-    const first = { close: jasmine.createSpy("first close") };
-    const second = { close: jasmine.createSpy("second close") };
+    channel.send = mock.fn();
+    const first = { close: mock.fn() };
+    const second = { close: mock.fn() };
     const readers = [first, second];
     const runtime = serveWorker(channel, () => readers.shift());
     runtime.dispatch({ operation: "open" });
     runtime.dispatch({ operation: "open" });
     channel.emit("disconnect");
     channel.emit("exit");
-    expect(first.close).toHaveBeenCalledTimes(1);
-    expect(second.close).toHaveBeenCalledTimes(1);
+    assert.equal(first.close.mock.callCount(), 1);
+    assert.equal(second.close.mock.callCount(), 1);
   });
 });

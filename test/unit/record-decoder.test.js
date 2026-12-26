@@ -1,4 +1,6 @@
-const { decodeMerged, decodeRecords, toObjects } = require("../lib/record-decoder");
+const { describe, it } = require("node:test");
+const assert = require("node:assert/strict");
+const { decodeMerged, decodeRecords, toObjects } = require("../../lib/record-decoder");
 
 // Records are built here rather than read from a database, so the decoder is
 // tested on every platform without SOFiSTiK installed.
@@ -76,12 +78,12 @@ describe("decodeMerged", () => {
     ]);
 
     const merged = decodeMerged(SAMPLE, source);
-    expect(merged.count).toBe(4);
-    expect(Array.from(merged.columns.nr)).toEqual([1, 2, 3, 4]);
+    assert.equal(merged.count, 4);
+    assert.deepEqual(Array.from(merged.columns.nr), [1, 2, 3, 4]);
     // The short form stores nothing past its length, which reads as zero.
-    expect(Array.from(merged.columns.xyz)).toEqual([1, 2, 3, 0, 0, 0, 4, 5, 6, 0, 0, 0]);
-    expect(Array.from(merged.recordLengths)).toEqual([24, 8, 24, 8]);
-    expect(merged.stored).toEqual([
+    assert.deepEqual(Array.from(merged.columns.xyz), [1, 2, 3, 0, 0, 0, 4, 5, 6, 0, 0, 0]);
+    assert.deepEqual(Array.from(merged.recordLengths), [24, 8, 24, 8]);
+    assert.deepEqual(merged.stored, [
       { length: 24, count: 2 },
       { length: 8, count: 2 },
     ]);
@@ -98,20 +100,20 @@ describe("decodeMerged", () => {
     ]);
 
     const merged = decodeMerged(TRAILING, source);
-    expect(merged.count).toBe(3);
-    expect(Array.from(merged.columns.nr)).toEqual([1, 2, 3]);
-    expect(merged.fields.find(({ name }) => name === "ts").count).toBe(5);
+    assert.equal(merged.count, 3);
+    assert.deepEqual(Array.from(merged.columns.nr), [1, 2, 3]);
+    assert.equal(merged.fields.find(({ name }) => name === "ts").count, 5);
     // Five elements a slot: the short record's two, then zeros for what it did
     // not store - which is what CDB means by not storing them.
-    expect(Array.from(merged.columns.ts)).toEqual([1, 2, 3, 4, 5, 9, 8, 0, 0, 0, 4, 4, 4, 4, 4]);
-    expect(Array.from(merged.recordLengths)).toEqual([28, 16, 28]);
-    expect(merged.partial.shortened).toEqual([{ name: "ts", count: 5, of: 8 }]);
+    assert.deepEqual(Array.from(merged.columns.ts), [1, 2, 3, 4, 5, 9, 8, 0, 0, 0, 4, 4, 4, 4, 4]);
+    assert.deepEqual(Array.from(merged.recordLengths), [28, 16, 28]);
+    assert.deepEqual(merged.partial.shortened, [{ name: "ts", count: 5, of: 8 }]);
   });
 
   it("decodes one stored form without merging anything", () => {
     const source = read([{ layout: SAMPLE, values: { nr: 5, xyz: [0, 0, 0], flag: 0, text: 0 } }]);
-    expect(decodeMerged(SAMPLE, source).count).toBe(1);
-    expect(decodeMerged(SAMPLE, source).recordLengths).toBeUndefined();
+    assert.equal(decodeMerged(SAMPLE, source).count, 1);
+    assert.equal(decodeMerged(SAMPLE, source).recordLengths, undefined);
   });
 });
 
@@ -125,8 +127,8 @@ describe("decodeRecords", () => {
       { layout: SAMPLE, values: { nr: 3, xyz: [3, 3, 3], flag: 0, text: 0 } },
     ]);
     const decoded = decodeRecords(SAMPLE, source, { select: Uint8Array.from([1, 0, 1]) });
-    expect(Array.from(decoded.columns.nr)).toEqual([1, 3]);
-    expect(Array.from(decoded.indices)).toEqual([0, 2]);
+    assert.deepEqual(Array.from(decoded.columns.nr), [1, 3]);
+    assert.deepEqual(Array.from(decoded.indices), [0, 2]);
   });
 
   it("returns one typed-array column per field", () => {
@@ -138,12 +140,12 @@ describe("decodeRecords", () => {
       ]),
     );
 
-    expect(decoded.count).toBe(2);
-    expect(decoded.columns.nr).toEqual(Int32Array.from([7, 9]));
-    expect(decoded.columns.xyz).toEqual(Float32Array.from([1.5, -2.5, 3.5, 0, 0.5, 1]));
-    expect(decoded.columns.flag).toEqual(Int16Array.from([-3, 4]));
-    expect(decoded.columns.text).toEqual(Uint32Array.from([0x41424344, 0]));
-    expect(decoded.fields).toEqual([
+    assert.equal(decoded.count, 2);
+    assert.deepEqual(decoded.columns.nr, Int32Array.from([7, 9]));
+    assert.deepEqual(decoded.columns.xyz, Float32Array.from([1.5, -2.5, 3.5, 0, 0.5, 1]));
+    assert.deepEqual(decoded.columns.flag, Int16Array.from([-3, 4]));
+    assert.deepEqual(decoded.columns.text, Uint32Array.from([0x41424344, 0]));
+    assert.deepEqual(decoded.fields, [
       { name: "nr", kind: "i32", count: 1 },
       { name: "xyz", kind: "f32", count: 3 },
       { name: "flag", kind: "i16", count: 1 },
@@ -152,7 +154,7 @@ describe("decodeRecords", () => {
     // A field that names a quantity carries the code with it, because a caller
     // converting out of SOFiSTiK's unit set reads the code and not the name.
     const withUnit = { ...SAMPLE, fields: SAMPLE.fields.map((f) => ({ ...f, unit: 1001 })) };
-    expect(decodeRecords(withUnit, read([])).fields[0]).toEqual({
+    assert.deepEqual(decodeRecords(withUnit, read([])).fields[0], {
       name: "nr",
       kind: "i32",
       count: 1,
@@ -170,14 +172,14 @@ describe("decodeRecords", () => {
     ]);
 
     const items = decodeRecords(SAMPLE, source);
-    expect(items.count).toBe(2);
-    expect(items.columns.nr).toEqual(Int32Array.from([1, 2]));
-    expect(items.skipped).toEqual([{ length: 8, count: 1 }]);
+    assert.equal(items.count, 2);
+    assert.deepEqual(items.columns.nr, Int32Array.from([1, 2]));
+    assert.deepEqual(items.skipped, [{ length: 8, count: 1 }]);
 
     const envelope = decodeRecords(ENVELOPE, source);
-    expect(envelope.count).toBe(1);
-    expect(envelope.columns.peak).toEqual(Float32Array.from([12.5]));
-    expect(envelope.skipped).toEqual([{ length: 24, count: 2 }]);
+    assert.equal(envelope.count, 1);
+    assert.deepEqual(envelope.columns.peak, Float32Array.from([12.5]));
+    assert.deepEqual(envelope.skipped, [{ length: 24, count: 2 }]);
   });
 
   it("keeps the elements of an array a truncated record does reach", () => {
@@ -188,23 +190,23 @@ describe("decodeRecords", () => {
     ]);
     const decoded = decodeRecords(TRAILING, source, { storedLength: 20 });
 
-    expect(decoded.count).toBe(1);
-    expect(decoded.columns.ts).toEqual(Float32Array.from([1, 2, 3]));
-    expect(decoded.fields).toEqual([
+    assert.equal(decoded.count, 1);
+    assert.deepEqual(decoded.columns.ts, Float32Array.from([1, 2, 3]));
+    assert.deepEqual(decoded.fields, [
       { name: "nr", kind: "i32", count: 1 },
       { name: "x", kind: "f32", count: 1 },
       { name: "ts", kind: "f32", count: 3 },
     ]);
     // A field the record cuts short and one it never begins are different
     // things, and are reported as different things.
-    expect(decoded.partial).toEqual({
+    assert.deepEqual(decoded.partial, {
       storedLength: 20,
       layoutLength: 48,
       dropped: ["tail"],
       shortened: [{ name: "ts", count: 3, of: 8 }],
     });
     // The count a caller indexes by is the truncated one.
-    expect(toObjects(decoded)).toEqual([{ nr: 5, x: 1.5, ts: [1, 2, 3] }]);
+    assert.deepEqual(toObjects(decoded), [{ nr: 5, x: 1.5, ts: [1, 2, 3] }]);
   });
 
   it("counts only the elements a record holds whole", () => {
@@ -213,18 +215,18 @@ describe("decodeRecords", () => {
     const decoded = decodeRecords(TRAILING, read([{ layout: TRAILING, length: 19, values: {} }]), {
       storedLength: 19,
     });
-    expect(decoded.partial.shortened).toEqual([{ name: "ts", count: 2, of: 8 }]);
+    assert.deepEqual(decoded.partial.shortened, [{ name: "ts", count: 2, of: 8 }]);
   });
 
   it("says nothing was cut short when nothing was", () => {
     const whole = decodeRecords(TRAILING, read([{ layout: TRAILING, values: {} }]));
-    expect(whole.partial).toBe(null);
+    assert.equal(whole.partial, null);
     // A record that ends exactly where a field begins drops it rather than
     // keeping nothing of it.
     const decoded = decodeRecords(TRAILING, read([{ layout: TRAILING, length: 8, values: {} }]), {
       storedLength: 8,
     });
-    expect(decoded.partial).toEqual({
+    assert.deepEqual(decoded.partial, {
       storedLength: 8,
       layoutLength: 48,
       dropped: ["ts", "tail"],
@@ -236,7 +238,7 @@ describe("decodeRecords", () => {
     decodeRecords(TRAILING, read([{ layout: TRAILING, length: 20, values: {} }]), {
       storedLength: 20,
     });
-    expect(TRAILING.fields.find(({ name }) => name === "ts").count).toBe(8);
+    assert.equal(TRAILING.fields.find(({ name }) => name === "ts").count, 8);
   });
 
   it("builds plain objects only when asked", () => {
@@ -244,14 +246,14 @@ describe("decodeRecords", () => {
       SAMPLE,
       read([{ layout: SAMPLE, values: { nr: 5, xyz: [1, 2, 3], flag: 2, text: 9 } }]),
     );
-    expect(toObjects(decoded)).toEqual([{ nr: 5, xyz: [1, 2, 3], flag: 2, text: 9 }]);
+    assert.deepEqual(toObjects(decoded), [{ nr: 5, xyz: [1, 2, 3], flag: 2, text: 9 }]);
   });
 
   it("is empty for a key that holds nothing", () => {
     const decoded = decodeRecords(SAMPLE, read([]));
-    expect(decoded.count).toBe(0);
-    expect(decoded.columns.nr).toEqual(new Int32Array(0));
-    expect(toObjects(decoded)).toEqual([]);
+    assert.equal(decoded.count, 0);
+    assert.deepEqual(decoded.columns.nr, new Int32Array(0));
+    assert.deepEqual(toObjects(decoded), []);
   });
 });
 
@@ -267,7 +269,7 @@ describe("a decoded read crossing the worker boundary", () => {
       read([{ layout: SAMPLE, values: { nr: 3, xyz: [1, 2, 3], flag: 1, text: 0 } }]),
     );
     const reply = { name: "sample", key: "42/0", ...decoded, envelope: null };
-    expect(() => serialize(reply)).not.toThrow();
-    expect(Array.from(require("node:v8").deserialize(serialize(reply)).columns.nr)).toEqual([3]);
+    assert.doesNotThrow(() => serialize(reply));
+    assert.deepEqual(Array.from(require("node:v8").deserialize(serialize(reply)).columns.nr), [3]);
   });
 });

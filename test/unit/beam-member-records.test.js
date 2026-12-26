@@ -1,4 +1,6 @@
-const { CdbRecordReader } = require("../lib/record-reader");
+const { describe, it, mock } = require("node:test");
+const assert = require("node:assert/strict");
+const { CdbRecordReader } = require("../../lib/record-reader");
 
 // Field order and quantity codes follow DATEN 103, 105 and 111. These small
 // independent layouts exercise native bytes through the complete reader on
@@ -82,7 +84,7 @@ function readerOf(primary, forms, rows) {
     offset += lengths[row];
   });
   const native = {
-    read: jasmine.createSpy("read").and.returnValue({ data, lengths: Int32Array.from(lengths) }),
+    read: mock.fn(() => ({ data, lengths: Int32Array.from(lengths) })),
   };
   const layouts = {
     has: (name) => forms.some((layout) => layout.name === name),
@@ -112,11 +114,11 @@ describe("documented beam result records", () => {
       ],
     );
     const read = reader.read({ name: "beamStresses", secondary: 1, includeEnvelope: false });
-    expect(read.count).toBe(2);
-    expect(Array.from(read.columns.element)).toEqual([10, 10]);
-    expect(Array.from(read.columns.sigc)).toEqual([-20, -10]);
-    expect(read.envelope).toBeNull();
-    expect(read.omittedEnvelope).toEqual({ count: 3, lengths: [36, 36, 36] });
+    assert.equal(read.count, 2);
+    assert.deepEqual(Array.from(read.columns.element), [10, 10]);
+    assert.deepEqual(Array.from(read.columns.sigc), [-20, -10]);
+    assert.equal(read.envelope, null);
+    assert.deepEqual(read.omittedEnvelope, { count: 3, lengths: [36, 36, 36] });
   });
 
   it("skips requested hinge summaries of unknown size while strictly decoding the real reactions", () => {
@@ -125,24 +127,24 @@ describe("documented beam result records", () => {
       { layout: HINGE, values: { nr: 10, typ: 15, x: 2, reac: -8 } },
     ];
     const { reader } = readerOf(111, [HINGE, HINGE_ENVELOPE], records);
-    expect(() => reader.read({ name: "beamHingeReactions", secondary: 1 })).toThrowError(
-      /92 bytes/,
-    );
+    assert.throws(() => reader.read({ name: "beamHingeReactions", secondary: 1 }), /92 bytes/);
     const read = reader.read({
       name: "beamHingeReactions",
       secondary: 1,
       includeEnvelope: false,
       decodePolicy: "exact",
     });
-    expect(read.count).toBe(1);
-    expect(Array.from(read.columns.reac)).toEqual([-8]);
-    expect(read.omittedEnvelope).toEqual({ count: 1, lengths: [92] });
-    expect(read.envelope).toBeNull();
+    assert.equal(read.count, 1);
+    assert.deepEqual(Array.from(read.columns.reac), [-8]);
+    assert.deepEqual(read.omittedEnvelope, { count: 1, lengths: [92] });
+    assert.equal(read.envelope, null);
     records[1].length = 32;
     const corrupt = readerOf(111, [HINGE, HINGE_ENVELOPE], records);
-    expect(() =>
-      corrupt.reader.read({ name: "beamHingeReactions", secondary: 1, includeEnvelope: false }),
-    ).toThrowError(/32 bytes/);
+    assert.throws(
+      () =>
+        corrupt.reader.read({ name: "beamHingeReactions", secondary: 1, includeEnvelope: false }),
+      /32 bytes/,
+    );
   });
   it("reads short stress envelopes and stations without claiming absent optional stresses", () => {
     const { reader } = readerOf(
@@ -168,17 +170,20 @@ describe("documented beam result records", () => {
       ],
     );
     const read = reader.read({ name: "beamStresses", secondary: 1 });
-    expect(read.count).toBe(2);
-    expect(Array.from(read.columns.element)).toEqual([10, 10]);
-    expect(Array.from(read.columns.sigc)).toEqual([-35, -25]);
-    expect(Array.from(read.recordLengths)).toEqual([36, 44]);
-    expect(read.columns.vb).toBeUndefined();
-    expect(read.envelope.max.sigc).toBe(-30);
-    expect(read.envelope.min.sigc).toBe(-45);
-    expect(read.envelope.max.sigo).toBeUndefined();
-    expect(read.provenance.find(({ length }) => length === 36).partial.dropped).toContain("sigo");
-    expect(read.provenance.every(({ mode }) => mode === "variable-tail")).toBe(true);
-    expect(read.fields.find(({ name }) => name === "sigc").unit).toBe(1092);
+    assert.equal(read.count, 2);
+    assert.deepEqual(Array.from(read.columns.element), [10, 10]);
+    assert.deepEqual(Array.from(read.columns.sigc), [-35, -25]);
+    assert.deepEqual(Array.from(read.recordLengths), [36, 44]);
+    assert.equal(read.columns.vb, undefined);
+    assert.equal(read.envelope.max.sigc, -30);
+    assert.equal(read.envelope.min.sigc, -45);
+    assert.equal(read.envelope.max.sigo, undefined);
+    assert.ok(read.provenance.find(({ length }) => length === 36).partial.dropped.includes("sigo"));
+    assert.equal(
+      read.provenance.every(({ mode }) => mode === "variable-tail"),
+      true,
+    );
+    assert.equal(read.fields.find(({ name }) => name === "sigc").unit, 1092);
   });
 
   it("keeps packed stress points separate from the six-digit thermal discriminator", () => {
@@ -193,12 +198,12 @@ describe("documented beam result records", () => {
       ],
     );
     const read = reader.read({ name: "beamStresses", secondary: 1 });
-    expect(read.count).toBe(1);
-    expect(read.columns.materialName).toEqual(["TOP1"]);
-    expect(read.thermal.count).toBe(1);
-    expect(Array.from(read.thermal.columns.ts)).toEqual([1, 2]);
-    expect(read.tendons.count).toBe(1);
-    expect(Array.from(read.tendons.columns.sig)).toEqual([99]);
+    assert.equal(read.count, 1);
+    assert.deepEqual(read.columns.materialName, ["TOP1"]);
+    assert.equal(read.thermal.count, 1);
+    assert.deepEqual(Array.from(read.thermal.columns.ts), [1, 2]);
+    assert.equal(read.tendons.count, 1);
+    assert.deepEqual(Array.from(read.tendons.columns.sig), [99]);
   });
 
   it("rejects incomplete stress cores and honors exact decoding", () => {
@@ -207,15 +212,16 @@ describe("documented beam result records", () => {
       [STRESS, STRESS_ENVELOPE],
       [{ layout: STRESS, length: 32, values: { nr: 10, mnr: 1025 } }],
     );
-    expect(() => reader.read({ name: "beamStresses", secondary: 1 })).toThrowError(/32 bytes/);
+    assert.throws(() => reader.read({ name: "beamStresses", secondary: 1 }), /32 bytes/);
     const short = readerOf(
       105,
       [STRESS, STRESS_ENVELOPE],
       [{ layout: STRESS, length: 36, values: { nr: 10, mnr: 1025 } }],
     );
-    expect(() =>
-      short.reader.read({ name: "beamStresses", secondary: 1, decodePolicy: "exact" }),
-    ).toThrowError(/36 bytes/);
+    assert.throws(
+      () => short.reader.read({ name: "beamStresses", secondary: 1, decodePolicy: "exact" }),
+      /36 bytes/,
+    );
   });
 
   it("dispatches stiffness records to key 103 with station continuation and quantity metadata", () => {
@@ -228,11 +234,14 @@ describe("documented beam result records", () => {
       ],
     );
     const read = reader.read({ name: "beamStiffness", secondary: 501 });
-    expect(native.read).toHaveBeenCalledWith(103, 501, STIFFNESS.size);
-    expect(Array.from(read.columns.element)).toEqual([21, 21]);
-    expect(Array.from(read.columns.eiy)).toEqual([750, 700]);
-    expect(read.fields.find(({ name }) => name === "kpy").unit).toBe(17);
-    expect(read.envelope).toBeNull();
+    assert.deepEqual(
+      native.read.mock.calls.map((call) => call.arguments),
+      [[103, 501, STIFFNESS.size]],
+    );
+    assert.deepEqual(Array.from(read.columns.element), [21, 21]);
+    assert.deepEqual(Array.from(read.columns.eiy), [750, 700]);
+    assert.equal(read.fields.find(({ name }) => name === "kpy").unit, 17);
+    assert.equal(read.envelope, null);
   });
 
   it("reads typed hinge reactions and state-variable arrays from key 111", () => {
@@ -257,14 +266,17 @@ describe("documented beam result records", () => {
       ],
     );
     const read = reader.read({ name: "beamHingeReactions", secondary: 501 });
-    expect(native.read).toHaveBeenCalledWith(111, 501, HINGE.size);
-    expect(read.count).toBe(1);
-    expect(Array.from(read.columns.typ)).toEqual([15]);
-    expect(Array.from(read.columns.reac)).toEqual([-12]);
-    expect(Array.from(read.columns.stv).slice(0, 3)).toEqual([0.25, 0.5, 0.75]);
-    expect(read.fields.find(({ name }) => name === "stv").count).toBe(11);
-    expect(read.fields.find(({ name }) => name === "reac").unit).toBeUndefined();
-    expect(read.envelope.max.reac).toBe(25);
-    expect(read.envelope.min.reac).toBe(-40);
+    assert.deepEqual(
+      native.read.mock.calls.map((call) => call.arguments),
+      [[111, 501, HINGE.size]],
+    );
+    assert.equal(read.count, 1);
+    assert.deepEqual(Array.from(read.columns.typ), [15]);
+    assert.deepEqual(Array.from(read.columns.reac), [-12]);
+    assert.deepEqual(Array.from(read.columns.stv).slice(0, 3), [0.25, 0.5, 0.75]);
+    assert.equal(read.fields.find(({ name }) => name === "stv").count, 11);
+    assert.equal(read.fields.find(({ name }) => name === "reac").unit, undefined);
+    assert.equal(read.envelope.max.reac, 25);
+    assert.equal(read.envelope.min.reac, -40);
   });
 });

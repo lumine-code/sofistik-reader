@@ -1,5 +1,7 @@
+const { describe, it, mock } = require("node:test");
+const assert = require("node:assert/strict");
 const path = require("node:path");
-const { CdbDatabase, openDatabase } = require("../lib");
+const { CdbDatabase, openDatabase } = require("../../lib");
 
 function fixture() {
   const requests = [];
@@ -36,35 +38,35 @@ describe("CdbDatabase", () => {
   it("forwards an explicit envelope omission without changing decoding policy", async () => {
     const { database, requests } = fixture();
     await database.read("beamHingeReactions", 151, { includeEnvelope: false });
-    expect(requests.at(-1).options.payload).toEqual({
+    assert.deepEqual(requests.at(-1).options.payload, {
       name: "beamHingeReactions",
       secondary: 151,
       decodePolicy: "variable-tail",
       includeEnvelope: false,
     });
-    await expectAsync(
+    await assert.rejects(
       database.read("beamHingeReactions", 151, { includeEnvelope: "false" }),
-    ).toBeRejectedWithError(TypeError);
+      TypeError,
+    );
     await database.dispose();
   });
   it("opens on the first read and hands the worker the resolved interface", async () => {
     const { database, requests, factoryCalls } = fixture();
-    expect(factoryCalls()).toBe(0);
+    assert.equal(factoryCalls(), 0);
 
-    expect(await database.read("nodes")).toEqual({ name: "nodes", count: 2, columns: {} });
-    expect(Array.from(await database.keys("loadCase"))).toEqual([101, 102]);
-    expect(await database.read("nodeResults", 101, { decodePolicy: "variable-tail" })).toEqual(
-      jasmine.objectContaining({ name: "nodeResults" }),
+    assert.deepEqual(await database.read("nodes"), { name: "nodes", count: 2, columns: {} });
+    assert.deepEqual(Array.from(await database.keys("loadCase")), [101, 102]);
+    assert.partialDeepStrictEqual(
+      await database.read("nodeResults", 101, { decodePolicy: "variable-tail" }),
+      { name: "nodeResults" },
     );
 
-    expect(factoryCalls()).toBe(1);
-    expect(requests.map(({ operation }) => operation)).toEqual([
-      "open",
-      "records",
-      "keys",
-      "records",
-    ]);
-    expect(requests[0].options.payload).toEqual({
+    assert.equal(factoryCalls(), 1);
+    assert.deepEqual(
+      requests.map(({ operation }) => operation),
+      ["open", "records", "keys", "records"],
+    );
+    assert.deepEqual(requests[0].options.payload, {
       databasePath: path.resolve("models/main.cdb"),
       dllPath: path.join(installRoot, "interfaces", "64bit", "sof_cdb_w_edu-2026.dll"),
       // The worker is handed the whole environment, not only this release: a
@@ -76,7 +78,7 @@ describe("CdbDatabase", () => {
     });
     // A read names the record, the key it is stored under, and whether the
     // caller accepts the fields an older database does store.
-    expect(requests.at(-1).options.payload).toEqual({
+    assert.deepEqual(requests.at(-1).options.payload, {
       name: "nodeResults",
       secondary: 101,
       decodePolicy: "variable-tail",
@@ -88,27 +90,28 @@ describe("CdbDatabase", () => {
     const second = fixture();
 
     await Promise.all([first.database.read("nodes"), second.database.read("nodes")]);
-    expect(first.factoryCalls()).toBe(1);
-    expect(second.factoryCalls()).toBe(1);
-    expect(first.bridge).not.toBe(second.bridge);
+    assert.equal(first.factoryCalls(), 1);
+    assert.equal(second.factoryCalls(), 1);
+    assert.notEqual(first.bridge, second.bridge);
 
     await first.database.dispose();
     await first.database.dispose();
-    expect(first.requests.at(-1)).toEqual({
+    assert.deepEqual(first.requests.at(-1), {
       operation: "close",
       options: { readerId: 17, timeoutMs: 2000 },
     });
-    expect(first.bridge.disposed).toBe(true);
+    assert.equal(first.bridge.disposed, true);
     // read is async, so a closed database rejects rather than throwing.
-    await expectAsync(first.database.read("nodes")).toBeRejectedWithError(/closed/i);
+    await assert.rejects(first.database.read("nodes"), /closed/i);
   });
 
   it("validates the runtime selection at the public boundary", () => {
-    expect(() => new CdbDatabase("model.inp", {})).toThrowError(/\.cdb path/i);
-    expect(() => new CdbDatabase("model.cdb", {})).toThrowError(/version/);
-    expect(
+    assert.throws(() => new CdbDatabase("model.inp", {}), /\.cdb path/i);
+    assert.throws(() => new CdbDatabase("model.cdb", {}), /version/);
+    assert.throws(
       () => new CdbDatabase("model.cdb", { version: "2026", exists: () => false }),
-    ).toThrowError(/not installed/);
+      /not installed/,
+    );
   });
 });
 
@@ -120,7 +123,7 @@ describe("database shutdown boundaries", () => {
         new Promise((_, reject) => {
           rejectOpen = reject;
         }),
-      dispose: jasmine.createSpy("dispose").and.callFake(() => rejectOpen(new Error("Stopped"))),
+      dispose: mock.fn(() => rejectOpen(new Error("Stopped"))),
     };
     const db = openDatabase("model.cdb", {
       version: "2026",
@@ -129,10 +132,10 @@ describe("database shutdown boundaries", () => {
       shutdownTimeoutMs: 10,
     });
     const read = db.read("nodes");
-    const rejection = expectAsync(read).toBeRejected();
+    const rejection = assert.rejects(read);
     await db.dispose();
     await rejection;
-    expect(bridge.dispose).toHaveBeenCalledTimes(1);
+    assert.equal(bridge.dispose.mock.callCount(), 1);
   });
   it("does not issue a record query after disposal starts during opening", async () => {
     let resolveOpen;
@@ -156,16 +159,14 @@ describe("database shutdown boundaries", () => {
     const read = db.read("nodes");
     const dispose = db.dispose();
     resolveOpen(1);
-    await expectAsync(read).toBeRejectedWithError(/closed/);
+    await assert.rejects(read, /closed/);
     await dispose;
-    expect(operations).toEqual(["open", "close"]);
+    assert.deepEqual(operations, ["open", "close"]);
   });
   it("rejects an unknown decoding policy before opening native state", async () => {
     const { database, factoryCalls } = fixture();
-    await expectAsync(
-      database.read("nodes", undefined, { decodePolicy: "guess" }),
-    ).toBeRejectedWithError(/policy/);
-    expect(factoryCalls()).toBe(0);
+    await assert.rejects(database.read("nodes", undefined, { decodePolicy: "guess" }), /policy/);
+    assert.equal(factoryCalls(), 0);
     await database.dispose();
   });
 });
